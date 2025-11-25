@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Consulta Tickets & Métricas</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #333; }
+        .container { background: white; width: 100%; max-width: 1300px; margin: 0 auto; padding: 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 25px; }
+        
+        /* --- NOVO ESTILO DE ABAS (MENU) --- */
+        .tabs-container { 
+            display: flex; 
+            justify-content: center; 
+            gap: 10px; 
+            margin-bottom: 30px; 
+            border-bottom: 2px solid #e9ecef; 
+            padding-bottom: 0;
+        }
+
+        .tab-btn {
+            padding: 12px 25px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #666;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .tab-btn:hover { color: #0d6efd; background-color: #f8f9fa; border-radius: 8px 8px 0 0; }
+        
+        .tab-btn.active {
+            color: #0d6efd;
+            border-bottom: 3px solid #0d6efd;
+        }
+
+        /* --- FIM ESTILO ABAS --- */
+        
+        .row { display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; margin-bottom: 20px; }
+        .col { display: flex; flex-direction: column; flex: 1; min-width: 140px; }
+        label { font-weight: 600; font-size: 13px; margin-bottom: 5px; }
+        select, input { padding: 10px; border: 1px solid #ddd; border-radius: 6px; width: 100%; box-sizing: border-box; }
+        
+        button.action-btn { background: #0d6efd; border: none; color: white; padding: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; width: 100%; transition: 0.3s; }
+        button.action-btn:hover { background: #0b5ed7; }
+        button.action-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+        .progress-container { width: 100%; background-color: #e0e0e0; border-radius: 8px; margin: 20px 0; display: none; }
+        .progress-bar { width: 0%; height: 20px; background-color: #4caf50; border-radius: 8px; text-align: center; line-height: 20px; color: white; font-size: 12px; transition: width 0.3s; }
+        
+        .dashboard { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+        .card { flex: 1; background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 15px; text-align: center; min-width: 180px; }
+        .card .value { font-size: 24px; font-weight: 800; color: #2c3e50; }
+        .card small { color: #777; font-size: 12px; }
+        .highlight { background: #ebf5ff; border-color: #b6dfff; } .highlight .value { color: #0d6efd; }
+        .chat-style { background: #e6fffa; border-color: #b2f5ea; } .chat-style .value { color: #2c7a7b; }
+
+        .table-responsive { overflow-x: auto; max-height: 600px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { position: sticky; top: 0; background: #f8f9fa; z-index: 1; }
+        th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; }
+        tr:hover { background-color: #fbfbfb; }
+        a { color: #0d6efd; text-decoration: none; }
+        
+        .hidden { display: none !important; }
+        .status-msg { text-align: center; font-weight: bold; color: #555; margin-bottom: 10px; min-height: 20px; }
+        .col-tempo { font-weight: bold; color: #f57f17; white-space: nowrap; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Central de Métricas Octadesk</h2>
+
+        <input type="hidden" id="selected_mode" value="geral">
+
+        <div class="tabs-container">
+            <button class="tab-btn active" onclick="selectTab('geral', this)">
+                📋 Visão Geral
+            </button>
+            <button class="tab-btn" onclick="selectTab('ligacoes', this)">
+                📞 Tickets de Ligações
+            </button>
+            <button class="tab-btn" onclick="selectTab('chats', this)">
+                💬 Tickets de Chat
+            </button>
+        </div>
+
+        <div class="row">
+            <div class="col">
+                <label>Tipo Data</label>
+                <select id="tipo_data">
+                    <option value="criado">Data Criação</option>
+                    <option value="finalizado">Data Finalização</option>
+                </select>
+            </div>
+            <div class="col">
+                <label>Dia Específico (Prioritário)</label>
+                <input type="date" id="data_especifica">
+            </div>
+            <div class="col">
+                <label>Data Início</label>
+                <input type="date" id="data_inicio">
+            </div>
+            <div class="col">
+                <label>Data Fim</label>
+                <input type="date" id="data_fim">
+            </div>
+            <div class="col">
+                <label>Status</label>
+                <select id="status">
+                    <option value="Todos">Todos</option>
+                    <option value="Novo">Novo</option>
+                    <option value="Aberto">Aberto</option>
+                    <option value="Em andamento">Em andamento</option>
+                    <option value="Resolvido">Resolvido</option>
+                </select>
+            </div>
+            
+            <div class="col hidden" id="manual_div">
+                <label style="color:#d9534f">Total Ligações (Manual)</label>
+                <input type="number" id="total_manual" placeholder="0">
+            </div>
+            
+            <div class="col" style="max-width: 120px;">
+                <button class="action-btn" onclick="startSearch()" id="btnSearch">Buscar</button>
+            </div>
+        </div>
+
+        <div class="status-msg" id="statusMsg"></div>
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar" id="progressBar">0%</div>
+        </div>
+
+        <div class="dashboard" id="dashboard">
+            <div class="card"><h3>Tickets (Numerador)</h3><div class="value" id="kpi_tickets">0</div></div>
+            <div class="card" id="card_base"><h3>Base Cálculo</h3><div class="value" id="kpi_base">0</div><small id="label_base">Total</small></div>
+            <div class="card highlight"><h3>Porcentagem</h3><div class="value" id="kpi_percent">0.00%</div></div>
+            <div class="card" style="background:#fff8e1; border-color:#ffe082"><h3>Tempo Médio</h3><div class="value" style="color:#f57f17" id="kpi_time">0m</div></div>
+        </div>
+
+        <div class="table-responsive">
+            <table id="resultsTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>ID Case</th>
+                        <th>Resumo</th>
+                        <th>Grupo</th>
+                        <th>Canal / Tipo</th>
+                        <th>Status</th>
+                        <th>Criado</th>
+                        <th>Resolvido</th>
+                        <th>Tempo</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // --- Variáveis Globais ---
+        let globalTickets = [];
+        let globalChatCount = 0;
+        let globalResolutionSeconds = 0;
+        let globalResolutionCount = 0;
+
+        // --- Lógica de Abas ---
+        function selectTab(mode, btnElement) {
+            // 1. Atualiza o input escondido
+            document.getElementById('selected_mode').value = mode;
+
+            // 2. Atualiza visual das abas (Remove active de todos, adiciona no clicado)
+            const buttons = document.querySelectorAll('.tab-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            btnElement.classList.add('active');
+
+            // 3. Chama a lógica de visibilidade dos campos
+            toggleUIForMode(mode);
+        }
+
+        function toggleUIForMode(modo) {
+            const manualDiv = document.getElementById('manual_div');
+            const cardBase = document.getElementById('card_base');
+            const labelBase = document.getElementById('label_base');
+
+            // Lógica Visual de Campos
+            if (modo === 'ligacoes') {
+                manualDiv.classList.remove('hidden');
+                labelBase.innerText = "Total Ligações (Manual)";
+                cardBase.classList.remove('chat-style');
+            } else if (modo === 'chats') {
+                manualDiv.classList.add('hidden');
+                labelBase.innerText = "Atendimentos Chat (API)";
+                cardBase.classList.add('chat-style');
+            } else {
+                manualDiv.classList.add('hidden');
+                labelBase.innerText = "Base (N/A)";
+                cardBase.classList.remove('chat-style');
+            }
+        }
+
+        // --- Lógica de Busca ---
+        async function startSearch() {
+            const dEspecifica = document.getElementById('data_especifica').value;
+            const dInicio = document.getElementById('data_inicio').value;
+            const dFim = document.getElementById('data_fim').value;
+            
+            // Resetar Interface
+            document.querySelector('#resultsTable tbody').innerHTML = '';
+            resetKPIs();
+            document.getElementById('btnSearch').disabled = true;
+            document.getElementById('progressContainer').style.display = 'block';
+
+            // Decisão de Fluxo
+            if (dEspecifica) {
+                updateStatus(`Buscando dados para o dia ${dEspecifica}...`);
+                updateProgress(50);
+                try {
+                    await fetchChunkData(dEspecifica, null, null); 
+                    updateProgress(100);
+                } catch (error) {
+                    console.error(error);
+                    updateStatus("Erro ao buscar data específica.");
+                }
+            } else if (dInicio && dFim) {
+                const chunks = generateDateChunks(dInicio, dFim, 20);
+                for (let i = 0; i < chunks.length; i++) {
+                    const chunk = chunks[i];
+                    const progress = Math.round(((i + 1) / chunks.length) * 100);
+                    
+                    updateStatus(`Lote ${i+1}/${chunks.length}: ${chunk.start} até ${chunk.end}`);
+                    updateProgress(progress);
+
+                    try {
+                        await fetchChunkData(null, chunk.start, chunk.end);
+                    } catch (error) {
+                        console.error("Erro no lote:", error);
+                    }
+                }
+            } else {
+                alert("Selecione um Dia Específico OU um Intervalo de Datas.");
+                document.getElementById('btnSearch').disabled = false;
+                document.getElementById('progressContainer').style.display = 'none';
+                return;
+            }
+
+            updateStatus(`Concluído! ${globalTickets.length} tickets encontrados.`);
+            document.getElementById('btnSearch').disabled = false;
+            updateFinalCalculations();
+        }
+
+        async function fetchChunkData(especifica, start, end) {
+            // AGORA LEMOS O MODO DO INPUT HIDDEN
+            const currentMode = document.getElementById('selected_mode').value;
+
+            const payload = {
+                data_especifica: especifica,
+                data_inicio: start,
+                data_fim: end,
+                tipo_data: document.getElementById('tipo_data').value,
+                status: document.getElementById('status').value,
+                modo_pesquisa: currentMode // Importante
+            };
+
+            const response = await fetch('/api/search_chunk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) throw new Error('Erro na API');
+            const data = await response.json();
+            
+            if (data.tickets && data.tickets.length > 0) {
+                globalTickets.push(...data.tickets);
+                appendTableRows(data.tickets);
+                
+                data.tickets.forEach(t => {
+                    if (t.resolutionSeconds > 0) {
+                        globalResolutionSeconds += t.resolutionSeconds;
+                        globalResolutionCount++;
+                    }
+                });
+            }
+            if (data.chat_base_count) globalChatCount += data.chat_base_count;
+            updateFinalCalculations();
+        }
+
+        function appendTableRows(tickets) {
+            const tbody = document.querySelector('#resultsTable tbody');
+            const currentMode = document.getElementById('selected_mode').value;
+            
+            tickets.forEach(t => {
+                let canalDisplay = `${t.channel} / ${t.type}`;
+                if (currentMode === 'chats') canalDisplay = '💬 Chat';
+                else if (currentMode === 'ligacoes') canalDisplay = '📞 Ligação';
+
+                let tempoTexto = '-';
+                if (t.resolutionSeconds > 0) tempoTexto = formatSeconds(t.resolutionSeconds);
+
+                const row = `
+                    <tr>
+                        <td><a href="${t.link}" target="_blank">#${t.number}</a></td>
+                        <td>${t.id_case}</td>
+                        <td>${t.summary || ''}</td>
+                        <td>${t.group}</td>
+                        <td>${canalDisplay}</td>
+                        <td>${t.status}</td>
+                        <td>${formatDate(t.createdAt)}</td>
+                        <td style="color: #2e7d32">${formatDate(t.resolutionDate)}</td>
+                        <td class="col-tempo">${tempoTexto}</td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function updateFinalCalculations() {
+            const currentMode = document.getElementById('selected_mode').value;
+            const totalTickets = globalTickets.length;
+            let denominator = 0;
+
+            document.getElementById('kpi_tickets').innerText = totalTickets;
+
+            if (currentMode === 'ligacoes') {
+                const manualVal = document.getElementById('total_manual').value;
+                denominator = manualVal ? parseInt(manualVal) : 0;
+            } else if (currentMode === 'chats') {
+                denominator = globalChatCount;
+            }
+
+            document.getElementById('kpi_base').innerText = denominator;
+
+            let percent = 0;
+            if (denominator > 0) percent = (totalTickets / denominator) * 100;
+            document.getElementById('kpi_percent').innerText = percent.toFixed(2) + '%';
+
+            if (globalResolutionCount > 0) {
+                const avgSeconds = globalResolutionSeconds / globalResolutionCount;
+                document.getElementById('kpi_time').innerText = formatSeconds(avgSeconds);
+            }
+        }
+
+        // --- Helpers ---
+        function generateDateChunks(startStr, endStr, daysChunk) {
+            let current = new Date(startStr);
+            const end = new Date(endStr);
+            const chunks = [];
+            while (current <= end) {
+                const chunkStart = current.toISOString().split('T')[0];
+                let chunkEndObj = new Date(current);
+                chunkEndObj.setDate(chunkEndObj.getDate() + daysChunk);
+                if (chunkEndObj > end) chunkEndObj = end;
+                const chunkEnd = chunkEndObj.toISOString().split('T')[0];
+                chunks.push({ start: chunkStart, end: chunkEnd });
+                current.setDate(current.getDate() + daysChunk + 1);
+            }
+            return chunks;
+        }
+
+        function resetKPIs() {
+            globalTickets = [];
+            globalChatCount = 0;
+            globalResolutionSeconds = 0;
+            globalResolutionCount = 0;
+            updateStatus('');
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('progressBar').innerText = '0%';
+        }
+
+        function updateStatus(msg) { document.getElementById('statusMsg').innerText = msg; }
+        
+        function updateProgress(pct) {
+            const bar = document.getElementById('progressBar');
+            bar.style.width = pct + '%';
+            bar.innerText = pct + '%';
+        }
+
+        function formatDate(isoStr) {
+            if (!isoStr) return '-';
+            return isoStr.replace('T', ' ').split('.')[0];
+        }
+
+        function formatSeconds(seconds) {
+            const d = Math.floor(seconds / (3600*24));
+            const h = Math.floor(seconds % (3600*24) / 3600);
+            const m = Math.floor(seconds % 3600 / 60);
+            let parts = [];
+            if (d > 0) parts.push(d + 'd');
+            if (h > 0) parts.push(h + 'h');
+            parts.push(m + 'm');
+            return parts.join(' ');
+        }
+        
+        // Inicializar UI
+        toggleUIForMode('geral');
+    </script>
+</body>
+</html>
